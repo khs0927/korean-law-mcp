@@ -55,10 +55,17 @@ function verifyExportTargets(value, label = "exports") {
 }
 
 function packedFiles() {
-  const result = spawnSync("npm", ["pack", "--dry-run", "--json", "--ignore-scripts"], {
+  const args = ["pack", "--dry-run", "--json", "--ignore-scripts"]
+  const npmCli = process.env.npm_execpath
+  if (!npmCli && process.platform === "win32") {
+    throw new Error("Run npm run verify:package so npm supplies its CLI path on Windows.")
+  }
+  // npm's Windows shim is a .cmd file; invoke the CLI with Node rather than a shell.
+  const result = spawnSync(npmCli ? process.execPath : "npm", npmCli ? [npmCli, ...args] : args, {
     cwd: root,
     encoding: "utf8",
   })
+  if (result.error) throw new Error("Could not start npm pack --dry-run", { cause: result.error })
   if (result.status !== 0) {
     throw new Error(`npm pack --dry-run failed:\n${result.stderr || result.stdout}`)
   }

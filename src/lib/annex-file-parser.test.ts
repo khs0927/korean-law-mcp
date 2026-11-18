@@ -28,7 +28,8 @@ function minimalPdf(text: string): ArrayBuffer {
 }
 
 describe("annex file parser", () => {
-  it("parses a text PDF when the optional native dependency graph is omitted", async () => {
+  // The first PDF parse includes a cold load of the fallback parser.
+  it("parses a text PDF when the optional native dependency graph is omitted", { timeout: 20_000 }, async () => {
     const result = await parseAnnexFile(minimalPdf("Annex parser smoke test"))
     expect(result.fileType).toBe("pdf")
     expect(result.success).toBe(true)
