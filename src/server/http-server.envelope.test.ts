@@ -5,7 +5,7 @@
  * 없었다. onerror 로그에 method 와 id·params 의 타입만 싣는다: 값(검색어·키)은 싣지 않는다.
  */
 import { describe, expect, it } from "vitest"
-import { describeEnvelope } from "./http-server.js"
+import { describeEnvelope, sanitizeLogToken } from "./http-server.js"
 
 describe("describeEnvelope", () => {
   it("method 와 id·params 의 타입만 싣는다", () => {
@@ -40,5 +40,20 @@ describe("describeEnvelope", () => {
   it("객체가 아닌 본문도 타입으로만 표기한다", () => {
     expect(describeEnvelope("text")).toBe("string")
     expect(describeEnvelope(undefined)).toBe("undefined")
+  })
+})
+
+describe("sanitizeLogToken", () => {
+  it("strips CR/LF, control characters, and quotes to prevent log forging", () => {
+    const forged = 'Mozilla/5.0\r\n[access] POST /mcp ip=127.0.0.1 "injected"\x00'
+    const out = sanitizeLogToken(forged)
+    expect(out).not.toMatch(/[\r\n\x00-\x1f\x7f"]/)
+    expect(out).toContain("Mozilla/5.0")
+  })
+
+  it("returns '-' for empty or non-string inputs and enforces maxLen", () => {
+    expect(sanitizeLogToken(undefined)).toBe("-")
+    expect(sanitizeLogToken("")).toBe("-")
+    expect(sanitizeLogToken("a".repeat(300), 40)).toHaveLength(40)
   })
 })

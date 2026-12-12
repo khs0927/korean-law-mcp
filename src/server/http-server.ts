@@ -72,6 +72,12 @@ export function describeEnvelope(body: unknown): string {
   return messages.length > 3 ? `${head} +${messages.length - 3}` : head
 }
 
+/** 로그 인젝션 방어: 제어문자·개행·큰따옴표를 치환하고 길이를 제한한다 */
+export function sanitizeLogToken(value: unknown, maxLen = 200): string {
+  if (typeof value !== "string" || value.length === 0) return "-"
+  return value.replace(/[\x00-\x1f\x7f"]/g, " ").slice(0, maxLen)
+}
+
 export async function startHTTPServer(
   createServer: (executionLimits: ExecutionLimits) => Server,
   port: number,
@@ -80,6 +86,7 @@ export async function startHTTPServer(
   // must fail startup, not degrade into NaN and disable a comparison later.
   const config = readHttpServerConfig()
   const app = express()
+  app.disable("x-powered-by")
   // Direct deployments must not trust a spoofable X-Forwarded-For header.
   // A reverse-proxy deployment opts in with a bounded numeric hop count.
   app.set("trust proxy", config.trustProxy)
@@ -87,7 +94,7 @@ export async function startHTTPServer(
   // ACCESS_LOG=1 일 때만 요청 로그 — req.path만 기록 (쿼리스트링의 oc= API 키 유출 방지)
   if (process.env.ACCESS_LOG === "1") {
     app.use((req, _res, next) => {
-      console.error(`[access] ${req.method} ${req.path} ip=${req.ip} ua="${req.headers["user-agent"] ?? "-"}"`)
+      console.error(`[access] ${req.method} ${sanitizeLogToken(req.path, 200)} ip=${sanitizeLogToken(req.ip, 64)} ua="${sanitizeLogToken(req.headers["user-agent"])}"`)
       next()
     })
   }
@@ -204,6 +211,15 @@ export async function startHTTPServer(
     let bucket = rateBuckets.get(ip)
 
     if (!bucket || now >= bucket.resetAt) {
+      if (!bucket && rateBuckets.size >= 10_000) {
+        for (const [k, b] of rateBuckets) {
+          if (now >= b.resetAt) rateBuckets.delete(k)
+        }
+        if (rateBuckets.size >= 10_000) {
+          const oldestKey = rateBuckets.keys().next().value
+          if (oldestKey !== undefined) rateBuckets.delete(oldestKey)
+        }
+      }
       bucket = { count: 0, resetAt: now + 60_000 }
       rateBuckets.set(ip, bucket)
     }
@@ -352,8 +368,8 @@ export async function startHTTPServer(
       // `[edge] … -> 400` 만 남아 원인을 가를 수 없다. 2026-09-23 실측: claude.ai 커넥터 POST 의
       // 약 15% 가 400 이었고 직후 재초기화로 성공하는 패턴이었다(사유 미상).
       server.onerror = (error) => {
-        const pv = String(req.headers["mcp-protocol-version"] ?? "-").slice(0, 40)
-        console.error(`[mcp] ${scrubError(error).message.replace(/\s+/g, " ").slice(0, 200)} body=${describeEnvelope(req.body)} pv=${pv} ua="${req.headers["user-agent"] ?? "-"}"`)
+        const pv = sanitizeLogToken(req.headers["mcp-protocol-version"], 40)
+        console.error(`[mcp] ${scrubError(error).message.replace(/\s+/g, " ").slice(0, 200)} body=${describeEnvelope(req.body)} pv=${pv} ua="${sanitizeLogToken(req.headers["user-agent"])}"`)
       }
 
       // Disconnecting the HTTP client must stop its upstream work.  This is

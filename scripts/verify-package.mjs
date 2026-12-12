@@ -55,9 +55,11 @@ function verifyExportTargets(value, label = "exports") {
 }
 
 function packedFiles() {
-  const result = spawnSync("npm", ["pack", "--dry-run", "--json", "--ignore-scripts"], {
+  const npmBin = process.platform === "win32" ? "npm.cmd" : "npm"
+  const result = spawnSync(npmBin, ["pack", "--dry-run", "--json", "--ignore-scripts"], {
     cwd: root,
     encoding: "utf8",
+    shell: process.platform === "win32",
   })
   if (result.status !== 0) {
     throw new Error(`npm pack --dry-run failed:\n${result.stderr || result.stdout}`)
