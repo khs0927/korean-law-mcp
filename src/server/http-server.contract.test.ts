@@ -116,4 +116,11 @@ describe("HTTP client contract", () => {
     expect(await pending).toMatchObject({ name: "AbortError" })
     waitStarted = waitCancelled = undefined
   })
+
+  it("omits X-Powered-By header to avoid framework fingerprinting", async () => {
+    const healthUrl = url.replace(/\/mcp$/, "/health")
+    const response = await fetch(healthUrl)
+    expect(response.status).toBe(200)
+    expect(response.headers.get("x-powered-by")).toBeNull()
+  })
 })
